@@ -13,7 +13,13 @@ const App: React.FC = () => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [view, setView] = useState<View>('scanner');
-  const [teachers, setTeachers] = useLocalStorage<Teacher[]>('teachers', []);
+  const [teachers, setTeachers] = useLocalStorage<Teacher[]>('teachers', [
+    {
+      id: 'd8f8b8e0-2b9f-4e0c-8e4a-5d6f8b9c0a1b',
+      name: 'Guru Contoh',
+      subject: 'Pelajaran Uji',
+    }
+  ]);
   const [schedules, setSchedules] = useLocalStorage<Schedule[]>('schedules', []);
   const [attendanceRecords, setAttendanceRecords] = useLocalStorage<AttendanceRecord[]>('attendanceRecords', []);
 

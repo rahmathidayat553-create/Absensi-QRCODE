@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
 import * as QRCodeReact from 'qrcode.react';
+import jsPDF from 'jspdf';
+import html2canvas from 'html2canvas';
 import type { Teacher } from '../types';
 import { Modal } from './Modal';
 import { ConfirmationModal } from './ConfirmationModal';
-import { UserPlusIcon, QrCodeIcon, TrashIcon, PrinterIcon } from './icons';
+import { UserPlusIcon, QrCodeIcon, TrashIcon, PrinterIcon, ArrowDownTrayIcon } from './icons';
 
 // Handle potential module format discrepancies from the CDN.
-const QRCode = (QRCodeReact as any).QRCode || QRCodeReact.default;
+// Fix: Look for the correct named export 'QRCodeCanvas' as 'QRCode' doesn't exist.
+const QRCode = (QRCodeReact as any).QRCodeCanvas || QRCodeReact.default;
 
 interface TeacherManagementProps {
   teachers: Teacher[];
@@ -31,106 +34,60 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({ teachers, 
     }
   };
 
-  const handlePrint = () => {
-    const printContent = document.getElementById('printable-qr');
-    if (printContent) {
-      const windowUrl = 'about:blank';
-      const uniqueName = new Date().getTime();
-      const windowName = `Print_${uniqueName}`;
-      const printWindow = window.open(windowUrl, windowName, 'left=50,top=50,width=800,height=600');
-      
-      if (printWindow) {
-        printWindow.document.write(`
-          <html>
-            <head>
-              <title>Cetak Kode QR</title>
-              <style>
-                body { font-family: sans-serif; text-align: center; margin-top: 50px; }
-                h1 { font-size: 24px; }
-                p { font-size: 18px; }
-              </style>
-            </head>
-            <body>${printContent.innerHTML}</body>
-          </html>
-        `);
-        printWindow.document.close();
-        printWindow.focus();
-        printWindow.print();
-        printWindow.close();
-      }
-    }
-  };
+  const handleDownloadSingleQr = () => {
+    const input = document.getElementById('printable-qr');
+    if (!input || !selectedTeacher) return;
 
-  const handlePrintAll = () => {
-    const printContent = document.getElementById('printable-all-qrs');
-    if (printContent) {
-        const printWindow = window.open('', '_blank', 'height=600,width=800');
-        if (printWindow) {
-            printWindow.document.write('<html><head><title>Semua Kode QR Guru</title>');
-            printWindow.document.write(`
-                <style>
-                    body { 
-                        font-family: sans-serif; 
-                        -webkit-print-color-adjust: exact;
-                        print-color-adjust: exact;
-                    }
-                    @page { 
-                        size: auto; 
-                        margin: 15mm; 
-                    }
-                    .qr-grid { 
-                        display: grid; 
-                        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); 
-                        gap: 15mm 10mm;
-                        width: 100%;
-                    }
-                    .qr-card { 
-                        display: flex;
-                        flex-direction: column;
-                        align-items: center;
-                        justify-content: center; /* Ensures vertical centering */
-                        border: 1px solid #000; /* Black border for high contrast */
-                        padding: 10px; 
-                        border-radius: 8px;
-                        page-break-inside: avoid;
-                        text-align: center;
-                        box-sizing: border-box;
-                        overflow: hidden;
-                    }
-                    .qr-card h3 { 
-                        font-size: 14px; 
-                        font-weight: bold; 
-                        margin: 0 0 5px 0; 
-                        word-break: break-word;
-                        color: #000; /* Black text for high contrast */
-                    }
-                    .qr-card p { 
-                        font-size: 12px; 
-                        margin: 0 0 10px 0; 
-                        color: #000; /* Black text for high contrast */
-                        word-break: break-word;
-                    }
-                    .qr-card .qr-code-wrapper { 
-                        padding: 5px; 
-                        background-color: white !important;
-                        display: inline-block; 
-                        border-radius: 4px;
-                        line-height: 0;
-                    }
-                    @media print {
-                        button { display: none !important; }
-                    }
-                </style>
-            `);
-            printWindow.document.write('</head><body>');
-            printWindow.document.write(printContent.innerHTML);
-            printWindow.document.write('</body></html>');
-            printWindow.document.close();
-            printWindow.focus();
-            printWindow.print();
-            printWindow.close();
-        }
+    html2canvas(input, { backgroundColor: '#111827', scale: 2 }).then(canvas => {
+      const link = document.createElement('a');
+      link.download = `qr-${selectedTeacher.name.replace(/\s+/g, '-').toLowerCase()}.jpg`;
+      link.href = canvas.toDataURL('image/jpeg', 0.95);
+      link.click();
+    });
+  };
+  
+  const handleDownloadAllAsPdf = () => {
+    const input = document.getElementById('printable-all-qrs');
+    if (!input) {
+      console.error('Printable element not found!');
+      return;
     }
+
+    // Use a wrapper to get the correct dimensions
+    const contentToCapture = input.querySelector('.qr-grid');
+    if (!contentToCapture) return;
+
+    html2canvas(contentToCapture as HTMLElement, { 
+      scale: 2, 
+      backgroundColor: '#111827',
+      useCORS: true
+    }).then(canvas => {
+        const imgData = canvas.toDataURL('image/png');
+        // A4 size in mm: 210 x 297
+        const pdf = new jsPDF('p', 'mm', 'a4');
+        const pdfWidth = pdf.internal.pageSize.getWidth();
+        const pdfHeight = pdf.internal.pageSize.getHeight();
+        const margin = 10;
+        
+        const imgProps= pdf.getImageProperties(imgData);
+        const imgWidth = pdfWidth - margin * 2;
+        const imgHeight = (imgProps.height * imgWidth) / imgProps.width;
+        
+        let heightLeft = imgHeight;
+        let position = margin;
+
+        pdf.addImage(imgData, 'PNG', margin, position, imgWidth, imgHeight);
+        heightLeft -= (pdfHeight - margin * 2);
+
+        while (heightLeft > 0) {
+            position = -heightLeft - margin;
+            pdf.addPage();
+            pdf.addImage(imgData, 'PNG', margin, position, imgWidth, imgHeight);
+            heightLeft -= (pdfHeight - margin * 2);
+        }
+        
+        pdf.save('semua-guru-qr.pdf');
+    });
   };
 
 
@@ -212,7 +169,7 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({ teachers, 
 
       {selectedTeacher && (
         <Modal title="Kode QR Guru" onClose={() => setSelectedTeacher(null)}>
-            <div id="printable-qr" className="flex flex-col items-center justify-center text-center p-4">
+            <div id="printable-qr" className="flex flex-col items-center justify-center text-center p-4 bg-gray-900">
                 <h1 className="text-2xl font-bold mb-2 text-gray-100">{selectedTeacher.name}</h1>
                 <p className="text-lg mb-4 text-gray-300">{selectedTeacher.subject}</p>
                 <div className="p-4 bg-white rounded-lg inline-block">
@@ -220,9 +177,9 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({ teachers, 
                 </div>
             </div>
             <div className="mt-6 flex justify-center">
-                <button onClick={handlePrint} className="flex items-center space-x-2 bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-md transition duration-300">
-                    <PrinterIcon />
-                    <span>Cetak Kode QR</span>
+                <button onClick={handleDownloadSingleQr} className="flex items-center space-x-2 bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-md transition duration-300">
+                    <ArrowDownTrayIcon />
+                    <span>Unduh JPG</span>
                 </button>
             </div>
         </Modal>
@@ -244,11 +201,50 @@ export const TeacherManagement: React.FC<TeacherManagementProps> = ({ teachers, 
                 </div>
             </div>
             <div className="mt-6 flex justify-center">
-                <button onClick={handlePrintAll} className="flex items-center space-x-2 bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-md transition duration-300">
-                    <PrinterIcon />
-                    <span>Cetak Semua</span>
+                <button onClick={handleDownloadAllAsPdf} className="flex items-center space-x-2 bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-md transition duration-300">
+                    <ArrowDownTrayIcon />
+                    <span>Unduh PDF</span>
                 </button>
             </div>
+             <style>{`
+                .qr-grid {
+                    display: grid;
+                    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+                    gap: 20px;
+                    padding: 10px;
+                }
+                .qr-card {
+                    display: flex;
+                    flex-direction: column;
+                    align-items: center;
+                    justify-content: center;
+                    border: 1px solid #4b5563;
+                    background-color: #374151;
+                    padding: 15px;
+                    border-radius: 8px;
+                    text-align: center;
+                    color: #f9fafb;
+                }
+                .qr-card h3 {
+                    font-size: 1rem;
+                    font-weight: bold;
+                    margin: 0 0 8px 0;
+                    word-break: break-word;
+                }
+                .qr-card p {
+                    font-size: 0.875rem;
+                    margin: 0 0 12px 0;
+                    color: #d1d5db;
+                    word-break: break-word;
+                }
+                .qr-card .qr-code-wrapper {
+                    padding: 5px;
+                    background-color: white;
+                    display: inline-block;
+                    border-radius: 4px;
+                    line-height: 0;
+                }
+            `}</style>
         </Modal>
       )}
 
