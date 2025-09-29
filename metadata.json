@@ -1,0 +1,7 @@
+{
+  "name": "Teacher Barcode Attendance",
+  "description": "A web application for tracking teacher attendance using barcode scanning. Features an admin panel for managing teachers, schedules, and viewing attendance records.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
